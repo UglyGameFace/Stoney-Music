@@ -312,5 +312,29 @@ test("filter menu and queue button use persistent global handlers", async () => 
   const queue = fakeInteraction({ customId: IDS.queue });
   await manager.handle(queue.interaction);
   assert.equal(queue.calls[0][0], "reply");
-  assert.equal(queue.calls[0][1].flags, 64);
+  assert.equal(queue.calls[0][1].flags, 64 | 32768);
+  assert.equal(queue.calls[0][1].embeds, undefined);
+  assert.equal(queue.calls[0][1].components[0].type, 10);
+});
+
+test("queue details preserve ten tracks, no mentions and the mobile text budget", () => {
+  const queue = Array.from({ length: 10 }, (_, i) => track(`Song ${i + 1} @everyone ${"*".repeat(600)}`));
+  const payload = buildQueuePayload(new FakeGuildPlayer({ queue }));
+  const [header, group, navigation, management] = payload.components;
+  assert.equal(group.type, 24);
+  assert.equal(group.items[0].label, "Tracks 4–10");
+  const details = group.items[0].components[0].content;
+  assert.ok(header.content.length + details.length <= 4000);
+  assert.match(header.content, /Song 3 /);
+  assert.doesNotMatch(header.content, /Song 4 /);
+  assert.match(details, /Song 10 /);
+  assert.deepEqual(payload.allowedMentions.parse, []);
+  assert.equal(navigation.toJSON().components.length, 2);
+  assert.equal(management.toJSON().components.length, 4);
+});
+
+test("empty queues have no empty expansion", () => {
+  const payload = buildQueuePayload(new FakeGuildPlayer({ queue: [] }));
+  assert.equal(payload.components.length, 3);
+  assert.match(payload.components[0].content, /empty|No requests/);
 });

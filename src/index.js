@@ -22,7 +22,7 @@ const { enforceGuards } = require("./guards");
 const { escapeDiscordMarkdown, safeTrackDescription } = require("./format");
 const {
   PlayerControllerManager,
-  buildQueuePayload,
+  queueReply,
   formatDuration,
 } = require("./player-controller");
 const { PlayerManager } = require("./player");
@@ -466,7 +466,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
 
     if (interaction.commandName === "queue") {
-      await interaction.reply({ ...buildQueuePayload(guildPlayer, 0), flags: MessageFlags.Ephemeral });
+      await interaction.reply(queueReply(guildPlayer));
       return;
     }
 
