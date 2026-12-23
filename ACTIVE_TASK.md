@@ -79,3 +79,7 @@ Restore and harden YouTube playback, tokenless Apple Music song/album resolution
 - Full Spotify album/playlist expansion after valid Spotify application credentials become available.
 - Apple Music playlist expansion after valid Apple Music API credentials become available.
 - Optional OAuth, poToken, or remote cipher only if live hosting-IP diagnostics prove they are needed; none should be enabled blindly.
+
+## 2026-12-22 · Mobile queue
+
+Branch `feat/discord-december-2026`. The queue rendered ten long tracks above its controls. Both queue entry points now open a private Components V2 message, keep three tracks visible and fold the rest on each page. Pre-upgrade controls open a fresh queue without shuffling. Playback and voice permissions are unchanged. All 152 tests and publish checks passed locally. Verify queue paging and playback continuity in Discord after release.

@@ -241,31 +241,42 @@ function pageFromCustomId(customId) {
   return Math.max(0, Number(value.slice(IDS.queuePage.length + 1)) || 0);
 }
 
+// The first three tracks stay visible on phones. Every viewer expands
+// later tracks locally. Pagination and destructive confirmations stay separate.
+function queueTrack(track, number) {
+  const title = escapeDiscordMarkdown(String(track?.title || "Unknown title").slice(0, 100)).slice(0, 130).replace(/\\$/, "");
+  const url = safeHttpUrl(track?.uri);
+  const link = url && url.length <= 155 ? `[${title}](${url})` : title;
+  return number ? `**${number}.** ${link}` : link;
+}
+
+function queueReply(guildPlayer) {
+  return { ...buildQueuePayload(guildPlayer), flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 };
+}
+
 function buildQueuePayload(guildPlayer, page = 0, { notice = null } = {}) {
   const state = guildPlayer.snapshot();
   const pageCount = Math.max(1, Math.ceil(state.queue.length / QUEUE_PAGE_SIZE));
   const safePage = clamp(Math.floor(Number(page) || 0), 0, pageCount - 1);
   const offset = safePage * QUEUE_PAGE_SIZE;
   const tracks = state.queue.slice(offset, offset + QUEUE_PAGE_SIZE);
-  const description = tracks.length
-    ? tracks
-        .map((track, index) => `**${offset + index + 1}.** ${safeTrackDescription(track)}`)
-        .join("\n")
-        .slice(0, 4096)
-    : state.autoplayEnabled
-      ? "No human-requested tracks are queued. Autoplay will select related music when needed."
-      : "The queue is empty.";
-
-  const embed = new EmbedBuilder()
-    .setTitle("📜 Stoney Music Queue")
-    .setDescription(description)
-    .addFields(
-      { name: "Now Playing", value: state.current ? safeTrackDescription(state.current) : "Nothing", inline: false },
-      { name: "Page", value: `${safePage + 1}/${pageCount}`, inline: true },
-      { name: "Total", value: String(state.queue.length), inline: true },
-      { name: "Autoplay", value: state.autoplayEnabled ? "On" : "Off", inline: true }
-    );
-  if (notice) embed.addFields({ name: "Status", value: String(notice).slice(0, 1024) });
+  const lines = tracks.map((track, index) => queueTrack(track, offset + index + 1));
+  const lead = lines.length ? lines.slice(0, 3).join("\n") : state.autoplayEnabled
+    ? "No requests yet. Autoplay picks the next track."
+    : "The queue is empty.";
+  const heading = [
+    "## Stoney Music · Queue",
+    `**Playing** · ${state.current ? queueTrack(state.current) : "Nothing"}`,
+    `Page ${safePage + 1}/${pageCount} · ${state.queue.length} queued · Autoplay ${state.autoplayEnabled ? "on" : "off"}`,
+    notice && escapeDiscordMarkdown(String(notice).slice(0, 100)), lead,
+  ].filter(Boolean).join("\n");
+  const body = [{ type: 10, content: heading }];
+  if (lines.length > 3) {
+    body.push({ type: 24, items: [{
+      label: `Tracks ${offset + 4}–${offset + lines.length}`,
+      components: [{ type: 10, content: lines.slice(3).join("\n") }],
+    }] });
+  }
 
   const navigation = new ActionRowBuilder().addComponents(
     playerButton(`${IDS.queuePage}:${safePage - 1}`, "◀️", "Previous Page", ButtonStyle.Secondary, safePage <= 0),
@@ -279,8 +290,7 @@ function buildQueuePayload(guildPlayer, page = 0, { notice = null } = {}) {
   );
 
   return {
-    embeds: [embed],
-    components: [navigation, management],
+    components: [...body, navigation, management],
     allowedMentions: { parse: [] },
   };
 }
@@ -541,6 +551,12 @@ class PlayerControllerManager {
       await interaction.update({ content: "Queue clear cancelled.", components: [] });
       return true;
     }
+    // A pre-upgrade queue still has a legacy embed. Never combine it with V2.
+    if ((customId.startsWith(`${IDS.queuePage}:`) || customId === IDS.queueShuffle)
+        && interaction.message?.embeds?.length) {
+      await interaction.reply(queueReply(guildPlayer));
+      return true;
+    }
     if (customId.startsWith(`${IDS.queuePage}:`)) {
       await interaction.update(buildQueuePayload(guildPlayer, pageFromCustomId(customId)));
       return true;
@@ -552,7 +568,7 @@ class PlayerControllerManager {
       return true;
     }
     if (customId === IDS.queue) {
-      await interaction.reply({ ...buildQueuePayload(guildPlayer, 0), flags: MessageFlags.Ephemeral });
+      await interaction.reply(queueReply(guildPlayer));
       return true;
     }
 
@@ -642,6 +658,7 @@ module.exports = {
   buildPositionModal,
   buildProgressBar,
   buildQueuePayload,
+  queueReply,
   formatDuration,
   isPlayerInteraction,
   pageFromCustomId,
